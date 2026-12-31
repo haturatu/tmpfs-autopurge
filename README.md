@@ -6,19 +6,22 @@ tmpfs-autopurge は、Linux の一般ユーザーが起動したコマンドご�
 
 ## インストール
 
-Linux 5.6 以降の `openat2`、マウントされた `/proc`、Go 1.25 以降、Git を使用します。ビルドからサービスの登録まで一般ユーザーで実行してください。root での実行は拒否されます。
+Linux 5.6 以降の `openat2`、マウントされた `/proc`、Go 1.25 以降、GNU Make、Git を使用します。ビルドからサービスの登録まで一般ユーザーで実行してください。root での実行は拒否されます。
 
 ```sh
 git clone https://github.com/haturatu/tmpfs-autopurge.git
 cd tmpfs-autopurge
-mkdir -p "$HOME/.local/bin"
-CGO_ENABLED=0 go build -trimpath -o "$HOME/.local/bin/tmpfs-autopurge" .
+make install
 export PATH="$HOME/.local/bin:$PATH"
 tmpfs-autopurge config init
 tmpfs-autopurge status
 ```
 
 必要に応じて `PATH` の設定をシェルの起動ファイルにも追加します。`config init` は既存ファイルを上書きしません。
+
+`make install` は実行ファイルだけを `~/.local/bin` に配置します。更新時も同じコマンドを実行し、稼働中のサービスを再起動してください。インストール先を変える場合は `make install PREFIX=/opt/example` のように指定し、起動定義の実行ファイルのパスも合わせます。パッケージ作成時は `DESTDIR` で配置先のルートを指定できます。
+
+アンインストールするには、先にサービスの自動起動を解除して停止し、インストール時と同じ変数を指定して `make uninstall` を実行します。設定とセッションの記録は残ります。
 
 ## エージェントの起動
 
@@ -191,8 +194,8 @@ target = 55
 ## テスト
 
 ```sh
-go test -race ./...
-go vet ./...
+make test
+make vet
 ```
 
 テストは専用の一時ディレクトリを使います。
