@@ -20,7 +20,13 @@ type Config struct {
 	Target           int    `toml:"target"`
 }
 
-var cfg = Config{false, false, "2h", "15m", 70, 55}
+var cfg = Config{
+	Apply:      true,
+	Grace:      "2h",
+	Quarantine: "15m",
+	High:       70,
+	Target:     55,
+}
 
 type Candidate struct {
 	ID, Provider, Path, Decision string

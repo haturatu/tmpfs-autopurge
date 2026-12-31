@@ -2,7 +2,7 @@
 
 tmpfs-autopurge は、Linux の一般ユーザーが起動したコマンドごとに一時ディレクトリを作り、終了後に隔離・削除する Go 製のデーモンです。Cobra CLI から回収の理由を確認できます。
 
-**初期設定では削除しません。** ログイン時のデーモン起動と、自動削除の有効化は別々に設定します。
+**デーモンは既定で自動回収します。** 管理対象のコマンドが終了し、最終利用と終了の両方から 2 時間が経過すると、利用中でないことを確認して隔離します。隔離後、最短 15 分で再検査して削除します。
 
 ## インストール
 
@@ -45,7 +45,7 @@ tmpfs-autopurge purge --provider codex --apply
 tmpfs-autopurge trash list
 ```
 
-`purge --apply` はデーモンの設定にかかわらず 1 回だけ処理を実行します。隔離から削除には、保持期間を過ぎた後にもう一度処理が必要です。表示するサイズは割り当て済みバイト数です。
+手動の `purge` は既定でプレビューのみです。`purge --apply` はデーモンの設定にかかわらず 1 回だけ処理を実行します。隔離から削除には、保持期間を過ぎた後にもう一度処理が必要です。表示するサイズは割り当て済みバイト数です。
 
 | 判定 | 動作 |
 | --- | --- |
@@ -163,12 +163,12 @@ tmpfs-autopurge-ctl status
 
 停止には `tmpfs-autopurge-ctl stop` を使い、次回以降の自動起動を解除するには追加した行を取り除きます。
 
-## 自動削除の有効化
+## 自動回収の設定
 
 `tmpfs-autopurge config show` で設定を確認します。設定ファイルは `~/.config/tmpfs-autopurge/config.toml` です。`XDG_CONFIG_HOME` を指定した場合はその配下にあります。
 
 ```toml
-apply = false
+apply = true
 allow_partial_proc = false
 grace = "2h"
 quarantine = "15m"
@@ -177,7 +177,7 @@ target = 55
 ```
 
 1. `tmpfs-autopurge scan` で対象を確認します。
-2. 自動回収する場合は `apply = true` に変更します。
+2. 削除せずに確認する場合は、デーモンの起動前に `apply = false` を指定します。旧版で作成した設定の `apply = false` は更新後も有効です。自動回収を開始するには `apply = true` に変更します。
 3. 選択したサービスを再起動します。例えば OpenRC では `rc-service -U tmpfs-autopurge restart` を実行します。
 4. `tmpfs-autopurge status` で起動状態と設定ファイルの値を確認します。
 
