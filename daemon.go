@@ -130,6 +130,12 @@ func inventory() ([]Candidate, error) {
 			}
 		}
 		c.account(st)
+		if name == fmt.Sprintf("claude-%d", os.Getuid()) && entry.IsDir() {
+			if scratch := scratchpads(root, name); len(scratch) > 0 {
+				rows = append(rows, scratch...)
+				continue
+			}
+		}
 		if entry.IsDir() {
 			fd, e := openDir(root, name)
 			if e != nil || walk(fd, &c, false, 0) != nil {
@@ -139,4 +145,34 @@ func inventory() ([]Candidate, error) {
 		rows = append(rows, c)
 	}
 	return rows, nil
+}
+
+// These unmanaged scratchpads are visible only to scan --all. They never
+// enter the persisted session registry used by collect.
+func scratchpads(root int, name string) []Candidate {
+	dir := name + "/s"
+	fd, e := openDir(root, dir)
+	if e != nil {
+		return nil
+	}
+	f := os.NewFile(uintptr(fd), dir)
+	defer f.Close()
+	ids, e := f.Readdirnames(-1)
+	if e != nil {
+		return nil
+	}
+	var rows []Candidate
+	for _, id := range ids {
+		rel := id + "/scratchpad"
+		child, e := openDir(fd, rel)
+		if e != nil {
+			continue
+		}
+		c := Candidate{Path: "/tmp/" + dir + "/" + rel, Provider: "claude", Decision: "UNKNOWN"}
+		if walk(child, &c, false, 0) != nil {
+			c.Decision = "UNMANAGED_PARTIAL"
+		}
+		rows = append(rows, c)
+	}
+	return rows
 }

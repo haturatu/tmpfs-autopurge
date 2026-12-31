@@ -166,9 +166,7 @@ func collect(apply bool, filter string) ([]Candidate, error) {
 	}
 	var out []Candidate
 	var p snapshot
-	if len(ss) > 0 {
-		p = processes()
-	}
+	checked := false
 	for _, s := range ss {
 		if filter != "" && filter != s.Provider {
 			continue
@@ -177,6 +175,10 @@ func collect(apply bool, filter string) ([]Candidate, error) {
 		if e != nil {
 			out = append(out, Candidate{ID: s.ID, Provider: s.Provider, Path: s.path(), Decision: "LOCKED"})
 			continue
+		}
+		if !checked && !s.Ended.IsZero() && !s.Protected {
+			p = processes()
+			checked = true
 		}
 		c := inspect(parent, s, p)
 		lease.Close()

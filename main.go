@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +25,11 @@ func cli() *cobra.Command {
 		parent.AddCommand(cmd)
 	}
 	add(root, "run -- COMMAND [ARG...]", "Run in a private temporary session", cobra.MinimumNArgs(1), func(_ *cobra.Command, a []string) error { return run(a) })
-	add(root, "daemon", "Monitor capacity in the foreground", cobra.NoArgs, func(c *cobra.Command, _ []string) error { return daemon(c.Context()) })
+	add(root, "daemon", "Monitor capacity in the foreground", cobra.NoArgs, func(c *cobra.Command, _ []string) error {
+		ctx, cancel := signal.NotifyContext(c.Context(), syscall.SIGTERM, os.Interrupt)
+		defer cancel()
+		return daemon(ctx)
+	})
 	add(root, "status", "Show usage and daemon state", cobra.NoArgs, func(_ *cobra.Command, _ []string) error {
 		used, e := usage()
 		if e != nil {
@@ -118,9 +121,7 @@ func cli() *cobra.Command {
 	return root
 }
 func main() {
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer cancel()
-	if e := cli().ExecuteContext(ctx); e != nil {
+	if e := cli().Execute(); e != nil {
 		var exit *exec.ExitError
 		if errors.As(e, &exit) && exit.ExitCode() > 0 {
 			os.Exit(exit.ExitCode())
