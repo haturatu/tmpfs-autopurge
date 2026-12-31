@@ -19,16 +19,9 @@ func initPaths() error {
 	if os.Getuid() == 0 || os.Getuid() != os.Geteuid() {
 		return errors.New("run as an unprivileged user")
 	}
-	home, e := os.UserHomeDir()
+	dir, e := stateHome()
 	if e != nil {
 		return e
-	}
-	dir := os.Getenv("XDG_STATE_HOME")
-	if dir == "" {
-		dir = filepath.Join(home, ".local/state")
-	}
-	if !filepath.IsAbs(dir) {
-		return errors.New("expected absolute XDG_STATE_HOME")
 	}
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		return e
@@ -175,4 +168,19 @@ func scratchpads(root int, name string) []Candidate {
 		rows = append(rows, c)
 	}
 	return rows
+}
+
+func stateHome() (string, error) {
+	home, e := os.UserHomeDir()
+	if e != nil {
+		return "", e
+	}
+	dir := os.Getenv("XDG_STATE_HOME")
+	if dir == "" {
+		dir = filepath.Join(home, ".local/state")
+	}
+	if !filepath.IsAbs(dir) {
+		return "", errors.New("expected absolute XDG_STATE_HOME")
+	}
+	return dir, nil
 }

@@ -19,9 +19,17 @@ tmpfs-autopurge status
 
 必要に応じて `PATH` の設定をシェルの起動ファイルにも追加します。`config init` は既存ファイルを上書きしません。
 
-`make install` は実行ファイルだけを `~/.local/bin` に配置します。更新時も同じコマンドを実行し、稼働中のサービスを再起動してください。インストール先を変える場合は `make install PREFIX=/opt/example` のように指定し、起動定義の実行ファイルのパスも合わせます。パッケージ作成時は `DESTDIR` で配置先のルートを指定できます。
+`make install` は実行ファイルを `~/.local/bin` に、Bash、Zsh、Fish の補完スクリプトを `~/.local/share` 以下に配置します。更新時も同じコマンドを実行し、稼働中のサービスを再起動してください。インストール先を変える場合は `make install PREFIX=/opt/example` のように指定し、起動定義の実行ファイルのパスも合わせます。パッケージ作成時は `DESTDIR` で配置先のルートを指定できます。
 
 アンインストールするには、先にサービスの自動起動を解除して停止し、インストール時と同じ変数を指定して `make uninstall` を実行します。設定とセッションの記録は残ります。
+
+## Tab 補完
+
+`make install` の後、シェルを開き直してください。`tmpfs-autopurge pu` に続けて Tab を押すと `purge` に補完できます。`run --` と `purge --provider` ではエージェント名、`explain`、`protect`、`unprotect`、`trash restore` ではセッション ID を補完できます。
+
+- Bash では `bash-completion` を有効にします。現在のシェルですぐ使うには `source ~/.local/share/bash-completion/completions/tmpfs-autopurge` を実行します。
+- Zsh では `~/.zshrc` の `compinit` より前に `fpath=("$HOME/.local/share/zsh/site-functions" $fpath)` を追加します。補完を初めて設定する場合は、その次の行に `autoload -Uz compinit && compinit` を追加します。
+- Fish では自動で読み込まれない場合に `source ~/.local/share/fish/vendor_completions.d/tmpfs-autopurge.fish` を実行します。
 
 ## エージェントの起動
 

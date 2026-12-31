@@ -18,10 +18,21 @@ import (
 func cli() *cobra.Command {
 	var jsonOut, apply, dry, all bool
 	var provider string
-	root := &cobra.Command{Use: "tmpfs-autopurge", Short: "Collect completed Linux temporary sessions", SilenceErrors: true, SilenceUsage: true, PersistentPreRunE: func(*cobra.Command, []string) error { return initPaths() }}
+	root := &cobra.Command{Use: "tmpfs-autopurge", Short: "Collect completed Linux temporary sessions", SilenceErrors: true, SilenceUsage: true, PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		if cmd.Name() == cobra.ShellCompRequestCmd || cmd.Name() == cobra.ShellCompNoDescRequestCmd || cmd.Parent().Name() == "completion" {
+			return nil
+		}
+		return initPaths()
+	}}
 	root.PersistentFlags().BoolVar(&jsonOut, "json", false, "print scan or status as JSON")
 	add := func(parent *cobra.Command, use, desc string, args cobra.PositionalArgs, fn func(*cobra.Command, []string) error) {
 		cmd := &cobra.Command{Use: use, Short: desc, Args: args, RunE: fn}
+		switch cmd.Name() {
+		case "explain", "restore", "protect", "unprotect":
+			cmd.ValidArgsFunction = completeSession
+		case "run":
+			cmd.ValidArgsFunction = completeAgent
+		}
 		parent.AddCommand(cmd)
 	}
 	add(root, "run -- COMMAND [ARG...]", "Run in a private temporary session", cobra.MinimumNArgs(1), func(_ *cobra.Command, a []string) error { return run(a) })
@@ -88,6 +99,7 @@ func cli() *cobra.Command {
 	purge.Flags().BoolVar(&dry, "dry-run", false, "preview only (default)")
 	purge.MarkFlagsMutuallyExclusive("apply", "dry-run")
 	purge.Flags().StringVar(&provider, "provider", "", "filter by executable name")
+	purge.RegisterFlagCompletionFunc("provider", completeAgent)
 	root.AddCommand(scan, purge)
 	add(root, "explain ID|PATH", "Show a managed session decision", cobra.ExactArgs(1), list)
 	trash := &cobra.Command{Use: "trash", Short: "Inspect and restore quarantine"}
