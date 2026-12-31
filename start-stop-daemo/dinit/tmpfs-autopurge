@@ -1,0 +1,3 @@
+type = process
+command = ${HOME}/.local/bin/tmpfs-autopurge daemon
+restart = on-failure

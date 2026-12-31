@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+umask 077
+: "${XDG_RUNTIME_DIR:?set XDG_RUNTIME_DIR to your private runtime directory}"
+bin="$HOME/.local/bin/tmpfs-autopurge"
+pidfile="$XDG_RUNTIME_DIR/tmpfs-autopurge.pid"
+case "${1:-}" in
+ start)
+    start-stop-daemon --start --background --make-pidfile --pidfile "$pidfile" --exec "$bin" -- daemon
+    ;;
+ stop)
+    start-stop-daemon --stop --retry TERM/10 --pidfile "$pidfile" --exec "$bin"
+    ;;
+ restart)
+    "$0" stop
+    "$0" start
+    ;;
+ status)
+    exec "$bin" status
+    ;;
+ *)
+    echo "usage: $0 {start|stop|restart|status}" >&2
+    exit 1
+    ;;
+esac

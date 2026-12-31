@@ -1,0 +1,7 @@
+#!/usr/bin/openrc-run
+description="Collect finished user temporary sessions"
+command="${HOME}/.local/bin/tmpfs-autopurge"
+command_args="daemon"
+command_background=true
+pidfile="${XDG_RUNTIME_DIR}/tmpfs-autopurge.pid"
+umask=0077
