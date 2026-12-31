@@ -79,12 +79,12 @@ tmpfs-autopurge trash restore "$id"
 
 ## ログイン時の自動起動
 
-リポジトリのルートで、環境に合う方式を **1 つ** 選びます。各定義は [start-stop-daemo](start-stop-daemo/) にあります。サービスマネージャーがない場合は `tmpfs-autopurge daemon` をフォアグラウンドで起動できます。
+リポジトリのルートで、環境に合う方式を **1 つ** 選びます。各定義は [start-stop-daemon](start-stop-daemon/) にあります。サービスマネージャーがない場合は `tmpfs-autopurge daemon` をフォアグラウンドで起動できます。
 
 ### systemd
 
 ```sh
-install -Dm644 start-stop-daemo/systemd/tmpfs-autopurge.service \
+install -Dm644 start-stop-daemon/systemd/tmpfs-autopurge.service \
   "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/tmpfs-autopurge.service"
 systemctl --user daemon-reload
 systemctl --user enable --now tmpfs-autopurge.service
@@ -100,7 +100,7 @@ systemctl --user status tmpfs-autopurge.service
 ```sh
 rcdir="${XDG_CONFIG_HOME:-$HOME/.config}/rc"
 mkdir -p "$rcdir/runlevels/default"
-install -Dm755 start-stop-daemo/openrc/tmpfs-autopurge "$rcdir/init.d/tmpfs-autopurge"
+install -Dm755 start-stop-daemon/openrc/tmpfs-autopurge "$rcdir/init.d/tmpfs-autopurge"
 rc-update -U add tmpfs-autopurge default
 rc-service -U tmpfs-autopurge start
 rc-service -U tmpfs-autopurge status
@@ -118,7 +118,7 @@ rc-update -U del tmpfs-autopurge default
 既存のユーザー用 `runsvdir` が監視するディレクトリに配置すると自動起動します。以下は `~/service` を監視する例です。
 
 ```sh
-install -Dm755 start-stop-daemo/runit/run "$HOME/service/tmpfs-autopurge/run"
+install -Dm755 start-stop-daemon/runit/run "$HOME/service/tmpfs-autopurge/run"
 sv status "$HOME/service/tmpfs-autopurge"
 ```
 
@@ -129,7 +129,7 @@ sv status "$HOME/service/tmpfs-autopurge"
 ユーザーの `s6-svscan` が監視するディレクトリに配置します。
 
 ```sh
-install -Dm755 start-stop-daemo/s6/run "$HOME/.local/s6/tmpfs-autopurge/run"
+install -Dm755 start-stop-daemon/s6/run "$HOME/.local/s6/tmpfs-autopurge/run"
 ```
 
 監視プロセスがない場合は、ログイン時に一度だけ `s6-svscan "$HOME/.local/s6" &` を実行するように設定します。既存の監視プロセスには `s6-svscanctl -a "$HOME/.local/s6"` で再走査を指示できます。
@@ -145,7 +145,7 @@ s6-svstat "$HOME/.local/s6/tmpfs-autopurge"
 ユーザー用の dinit がログイン時に起動し、boot サービスに書き込み可能な `waits-for.d` が設定されている環境で実行します。
 
 ```sh
-install -Dm644 start-stop-daemo/dinit/tmpfs-autopurge \
+install -Dm644 start-stop-daemon/dinit/tmpfs-autopurge \
   "${XDG_CONFIG_HOME:-$HOME/.config}/dinit.d/tmpfs-autopurge"
 dinitctl --user enable tmpfs-autopurge
 dinitctl --user status tmpfs-autopurge
@@ -158,7 +158,7 @@ dinitctl --user status tmpfs-autopurge
 `start-stop-daemon` とユーザー専用の `XDG_RUNTIME_DIR` が必要です。一般ユーザーのログイン時に起動できます。
 
 ```sh
-install -Dm755 start-stop-daemo/sysvinit/tmpfs-autopurge "$HOME/.local/bin/tmpfs-autopurge-ctl"
+install -Dm755 start-stop-daemon/sysvinit/tmpfs-autopurge "$HOME/.local/bin/tmpfs-autopurge-ctl"
 tmpfs-autopurge-ctl start
 tmpfs-autopurge-ctl status
 ```
