@@ -219,6 +219,29 @@ idle = "24h"
 
 通常は 5 分ごとに回収を判定します。使用率が 70% に達すると 55% 以下になるまで確認間隔を 30 秒に短縮し、85% 以上では 10 秒にします。使用率が高い場合も保持期間を守ります。隔離だけでは空き容量は増えません。
 
+### 作業中のセッション以外をすぐに削除する
+
+`/tmp` の空きが足りず猶予期間を待てない場合は、`grace` と `quarantine` を一時的に最小値の `1m` へ短縮します。以下は設定ファイルがない場合の例です。既存の設定ファイルがある場合は上書きせず、この 2 つの値だけを変更してください。
+
+```sh
+mkdir -p ~/.config/tmpfs-autopurge
+printf 'grace = "1m"\nquarantine = "1m"\n' > ~/.config/tmpfs-autopurge/config.toml
+rc-service -U tmpfs-autopurge restart
+```
+
+閉じた Claude セッションと、`run` で起動して終了したコマンドの一時ファイルが数分で削除されます。起動中のセッションや利用中のファイルは削除されません。`stale` と `idle` の対象には、引き続きそれぞれの期間が適用されます。
+
+削除したファイルは元に戻せません。実行前に `tmpfs-autopurge scan` で対象を確認し、残すものは `tmpfs-autopurge protect "$id"` で保護してください。
+
+空きができたら、作成した設定ファイルを削除して既定の期間に戻します。既存の設定を変更した場合は、元の値に戻してください。
+
+```sh
+rm ~/.config/tmpfs-autopurge/config.toml
+rc-service -U tmpfs-autopurge restart
+```
+
+OpenRC 以外では、`rc-service` の行を使用しているサービスの再起動コマンドに置き換えます。
+
 ## 安全上の制約
 
 - `run` の終了記録と継承可能なロックを使用します。ラッパーが異常終了して記録が残らなかったセッションは保護されます。
