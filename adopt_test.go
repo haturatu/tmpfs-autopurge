@@ -153,6 +153,33 @@ func TestStale(t *testing.T) {
 	}
 }
 
+func TestIdle(t *testing.T) {
+	isolate(t)
+	cfg.Stale = nil
+	cfg.Idle = "72h"
+	service := fmt.Sprintf("daemon-%d", os.Getuid())
+	for _, name := range []string{"junk", ".X1-lock", service} {
+		must(t, os.WriteFile(filepath.Join(tmpRoot, name), []byte("x"), 0644))
+	}
+	must(t, os.Mkdir(tmpRoot+"/empty", 0700))
+	later(71)
+	if rows, e := collect(true, ""); e != nil || len(rows) != 0 {
+		t.Fatal(rows, e)
+	}
+	later(73)
+	cfg.Idle = ""
+	if rows, e := collect(true, ""); e != nil || len(rows) != 0 {
+		t.Fatal(rows, e)
+	}
+	cfg.Idle = "72h"
+	expect(t, true, "QUARANTINED")
+	later(74)
+	expect(t, true, "DELETED")
+	if exists(tmpRoot+"/junk") || !exists(tmpRoot+"/.X1-lock") || !exists(filepath.Join(tmpRoot, service)) {
+		t.Fatal("wrong entry removed")
+	}
+}
+
 // A copy of sleep named claude stands in for a Claude process.
 func TestClaudeSessions(t *testing.T) {
 	// Carry over real registrations so that running sessions stay identified.
