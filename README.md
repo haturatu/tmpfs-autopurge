@@ -59,7 +59,13 @@ tmpfs-autopurge run -- opencode
 
 ### 名前で指定する項目
 
-設定の `stale` に一致する `/tmp` 直下の項目は、`stale_grace` の間に変更も利用もなければ回収します。既定の対象は Bun の展開済みライブラリ、Codex に貼り付けた画像、Node.js のコンパイルキャッシュです。終了記録がないため、再生成できるものか不要だと分かっているものだけを指定してください。
+設定の `stale` に一致する `/tmp` 直下の項目は、`stale_grace` の間に変更も利用もなければ回収します。既定の対象は Bun の展開済みライブラリ、Codex に貼り付けた画像、Node.js のコンパイルキャッシュ、uv のロックファイル、Chromium のダウンロード用ディレクトリです。終了記録がないため、再生成できるものか不要だと分かっているものだけを指定してください。
+
+### 放置された項目
+
+上記以外でも、自分が所有する `/tmp` 直下の項目は `idle` の間に変更も利用もなければ回収します。既定は 10 日（`240h`）です。短くするとエージェントやスクリプトが残したファイルを早く回収でき、`idle = ""` で無効になります。`noatime` でマウントされた `/tmp` では、読み取りだけの利用は記録されません。
+
+名前が `.` で始まる項目、`-<UID>` で終わる項目、空の項目は、常駐プロセスが使っている可能性があるため対象外です。
 
 ## 回収の確認
 
@@ -201,8 +207,9 @@ grace = "2h"
 quarantine = "15m"
 high = 70
 target = 55
-stale = [".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache"]
+stale = [".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache", "uv-*.lock", "org.chromium.Chromium.chromium_chrome_url_fetcher_.*"]
 stale_grace = "24h"
+idle = "240h"
 ```
 
 1. `tmpfs-autopurge scan` で対象を確認します。
