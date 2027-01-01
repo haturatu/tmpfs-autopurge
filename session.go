@@ -119,7 +119,7 @@ func run(args []string) error {
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	cmd.Env = append(os.Environ(), "TMPDIR="+s.path(), "TEMP="+s.path(), "TMP="+s.path())
+	cmd.Env = append(os.Environ(), "TMPDIR="+s.path(), "TEMP="+s.path(), "TMP="+s.path(), "CLAUDE_CODE_TMPDIR="+s.path())
 	// Inherited descriptors keep the lease alive for cooperating descendants.
 	cmd.ExtraFiles = []*os.File{l}
 	result := cmd.Run()

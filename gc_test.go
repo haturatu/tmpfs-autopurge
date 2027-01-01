@@ -21,7 +21,7 @@ func fixture(t *testing.T) Session {
 	base = t.TempDir()
 	state = t.TempDir()
 	cfg.AllowPartialProc = true
-	must(t, run([]string{"sh", "-c", `test "$TMPDIR" = "$TEMP" && mkdir "$TMPDIR/nested" && echo data > "$TMPDIR/nested/f"`}))
+	must(t, run([]string{"sh", "-c", `test "$TMPDIR" = "$TEMP" && test "$TMPDIR" = "$CLAUDE_CODE_TMPDIR" && mkdir "$TMPDIR/nested" && echo data > "$TMPDIR/nested/f"`}))
 	rows, e := records()
 	must(t, e)
 	if len(rows) != 1 {
