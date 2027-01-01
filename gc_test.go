@@ -14,13 +14,22 @@ func must(t *testing.T, e error) {
 		t.Fatal(e)
 	}
 }
+
+// isolate keeps every test away from the real /tmp and Claude sessions.
+func isolate(t *testing.T) {
+	t.Helper()
+	oldBase, oldState, oldNow, oldCfg, oldRoot, oldHome := base, state, now, cfg, tmpRoot, claudeHome
+	t.Cleanup(func() {
+		base, state, now, cfg, tmpRoot, claudeHome = oldBase, oldState, oldNow, oldCfg, oldRoot, oldHome
+	})
+	tmpRoot, state, claudeHome = t.TempDir(), t.TempDir(), t.TempDir()
+	base = filepath.Join(tmpRoot, "managed")
+	must(t, os.Mkdir(base, 0700))
+	cfg.AllowPartialProc = true
+}
 func fixture(t *testing.T) Session {
 	t.Helper()
-	oldBase, oldState, oldNow, oldCfg := base, state, now, cfg
-	t.Cleanup(func() { base, state, now, cfg = oldBase, oldState, oldNow, oldCfg })
-	base = t.TempDir()
-	state = t.TempDir()
-	cfg.AllowPartialProc = true
+	isolate(t)
 	must(t, run([]string{"sh", "-c", `test "$TMPDIR" = "$TEMP" && test "$TMPDIR" = "$CLAUDE_CODE_TMPDIR" && mkdir "$TMPDIR/nested" && echo data > "$TMPDIR/nested/f"`}))
 	rows, e := records()
 	must(t, e)
