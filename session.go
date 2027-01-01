@@ -20,6 +20,9 @@ type Session struct {
 	Inode, Device           uint64
 	Started, Ended, Trashed time.Time
 	Protected               bool
+	// Source is set for entries not created by run. Owner is the Claude
+	// session ID that must stay closed until the entry is deleted.
+	Source, Owner string `json:",omitempty"`
 }
 
 var base = fmt.Sprintf("/tmp/tmpfs-autopurge-%d", os.Getuid())
@@ -92,7 +95,12 @@ func (s Session) name() string {
 	}
 	return s.ID
 }
-func (s Session) path() string { return filepath.Join(base, s.name()) }
+func (s Session) path() string {
+	if s.Source != "" && s.Trashed.IsZero() {
+		return s.Source
+	}
+	return filepath.Join(base, s.name())
+}
 
 func run(args []string) error {
 	id := make([]byte, 16)

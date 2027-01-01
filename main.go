@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -69,7 +70,14 @@ func cli() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			rows = append(rows, extra...)
+			managed := len(rows)
+			for _, x := range extra {
+				if !slices.ContainsFunc(rows[:managed], func(r Candidate) bool {
+					return x.Path == r.Path || strings.HasPrefix(x.Path, r.Path+"/")
+				}) {
+					rows = append(rows, x)
+				}
+			}
 		}
 		result := []Candidate{}
 		for _, r := range rows {

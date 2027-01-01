@@ -8,24 +8,33 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
 type Config struct {
-	Apply            bool   `toml:"apply"`
-	AllowPartialProc bool   `toml:"allow_partial_proc"`
-	Grace            string `toml:"grace"`
-	Quarantine       string `toml:"quarantine"`
-	High             int    `toml:"high"`
-	Target           int    `toml:"target"`
+	Apply            bool `toml:"apply"`
+	AllowPartialProc bool `toml:"allow_partial_proc"`
+	// IgnoreProc names processes (as in /proc/PID/comm) that may be unreadable.
+	IgnoreProc []string `toml:"ignore_proc"`
+	Grace      string   `toml:"grace"`
+	Quarantine string   `toml:"quarantine"`
+	High       int      `toml:"high"`
+	Target     int      `toml:"target"`
+	// Stale lists top-level /tmp names collected once idle for StaleGrace.
+	Stale      []string `toml:"stale"`
+	StaleGrace string   `toml:"stale_grace"`
 }
 
 var cfg = Config{
 	Apply:      true,
+	IgnoreProc: []string{"kwin_wayland", "polkit-kde-auth"},
 	Grace:      "2h",
 	Quarantine: "15m",
 	High:       70,
 	Target:     55,
+	Stale:      []string{".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache"},
+	StaleGrace: "24h",
 }
 
 type Candidate struct {
@@ -119,17 +128,40 @@ func walk(fd int, c *Candidate, remove bool, depth int) error {
 	return nil
 }
 func tree(parent int, s Session, c *Candidate, remove bool) error {
-	fd, e := openDir(parent, s.name())
+	dir, name, done, e := locate(parent, s)
 	if e != nil {
 		return e
 	}
+	defer done()
 	var st unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || st.Ino != s.Inode || uint64(st.Dev) != s.Device || !safe(st) || st.Mode&0777 != 0700 {
-		unix.Close(fd)
+	if e = unix.Fstatat(dir, name, &st, unix.AT_SYMLINK_NOFOLLOW); e != nil {
+		return e
+	}
+	// Adopted entries keep the mode chosen by their creator.
+	mode := st.Mode&0777 == 0700 || s.Source != "" && st.Mode&0022 == 0
+	if !s.matches(st) || !safe(st) || !mode {
 		return errors.New("identity changed")
 	}
 	c.account(st)
-	return walk(fd, c, remove, 0)
+	if st.Mode&unix.S_IFMT == unix.S_IFREG {
+		if remove {
+			return unix.Unlinkat(dir, name, 0)
+		}
+		return nil
+	}
+	fd, e := openDir(dir, name)
+	if e != nil {
+		return e
+	}
+	var actual unix.Stat_t
+	if unix.Fstat(fd, &actual) != nil || !s.matches(actual) {
+		unix.Close(fd)
+		return errors.New("identity changed")
+	}
+	if e = walk(fd, c, remove, 0); e != nil || !remove {
+		return e
+	}
+	return unix.Unlinkat(dir, name, unix.AT_REMOVEDIR)
 }
 func inspect(parent int, s Session, p snapshot) Candidate {
 	c := Candidate{ID: s.ID, Provider: s.Provider, Path: s.path(), Decision: "PROTECTED"}
@@ -138,12 +170,17 @@ func inspect(parent int, s Session, p snapshot) Candidate {
 		return c
 	}
 	grace, _ := time.ParseDuration(cfg.Grace)
+	if s.Source != "" && s.Owner == "" {
+		grace, _ = time.ParseDuration(cfg.StaleGrace)
+	}
 	retention, _ := time.ParseDuration(cfg.Quarantine)
 	switch {
 	case s.Protected:
 	case s.Ended.IsZero():
 		c.Decision = "UNKNOWN"
-	case p.busy[s.name()]:
+	case s.Owner != "" && p.ownersUnknown:
+		c.Decision = "UNKNOWN"
+	case s.Owner != "" && p.live[s.Owner], p.uses(s):
 		c.Decision = "IN_USE"
 	case p.incomplete && !cfg.AllowPartialProc:
 		c.Decision = "INCOMPLETE_PROC"
@@ -176,10 +213,18 @@ func collect(apply bool, filter string) ([]Candidate, error) {
 		return nil, e
 	}
 	var out []Candidate
-	var p snapshot
-	checked := false
+	snap := sync.OnceValue(processes)
+	ss, fresh, e := adopt(ss, snap, apply)
+	if e != nil {
+		return nil, e
+	}
 	for _, s := range ss {
 		if filter != "" && filter != s.Provider {
+			continue
+		}
+		if fresh[s.ID] && !apply {
+			// A preview must not leave lock files behind.
+			out = append(out, inspect(parent, s, snap()))
 			continue
 		}
 		lease, e := lock(s.ID)
@@ -187,9 +232,9 @@ func collect(apply bool, filter string) ([]Candidate, error) {
 			out = append(out, Candidate{ID: s.ID, Provider: s.Provider, Path: s.path(), Decision: "LOCKED"})
 			continue
 		}
-		if !checked && !s.Ended.IsZero() && !s.Protected {
-			p = processes()
-			checked = true
+		var p snapshot
+		if !s.Ended.IsZero() && !s.Protected {
+			p = snap()
 		}
 		c := inspect(parent, s, p)
 		lease.Close()
@@ -199,16 +244,20 @@ func collect(apply bool, filter string) ([]Candidate, error) {
 	if !apply {
 		return out, nil
 	}
+	var failed []error
 	for i, c := range out {
 		if c.Decision != "DELETE" && c.Decision != "QUARANTINE" {
 			continue
 		}
 		if e = transition(parent, c); e != nil {
-			return out, e
+			// One busy entry must not stop the others from being collected.
+			out[i].Decision = "BLOCKED: " + e.Error()
+			failed = append(failed, fmt.Errorf("%s: %w", c.Path, e))
+			continue
 		}
 		out[i].Decision += "D"
 	}
-	return out, nil
+	return out, errors.Join(failed...)
 }
 func transition(parent int, c Candidate) error {
 	lease, e := lock(c.ID)
@@ -226,7 +275,12 @@ func transition(parent int, c Candidate) error {
 	}
 	switch c.Decision {
 	case "QUARANTINE":
-		if e = unix.Renameat2(parent, s.ID, parent, ".trash-"+s.ID, unix.RENAME_NOREPLACE); e != nil {
+		dir, name, done, e := locate(parent, s)
+		if e != nil {
+			return e
+		}
+		defer done()
+		if e = unix.Renameat2(dir, name, parent, ".trash-"+s.ID, unix.RENAME_NOREPLACE); e != nil {
 			return e
 		}
 		s.Trashed = now()
@@ -235,13 +289,7 @@ func transition(parent int, c Candidate) error {
 		if e = tree(parent, s, &Candidate{}, true); e != nil {
 			return e
 		}
-		if e = unix.Unlinkat(parent, s.name(), unix.AT_REMOVEDIR); e != nil {
-			return e
-		}
-		if e = os.Remove(state + "/" + s.ID + ".json"); e != nil {
-			return e
-		}
-		return os.Remove(state + "/" + s.ID + ".lock")
+		return forget(s.ID)
 	}
 	return errors.New("invalid transition")
 }
@@ -269,7 +317,11 @@ func change(id, action string) error {
 		if s.Trashed.IsZero() {
 			return errors.New("not quarantined")
 		}
-		if e = unix.Renameat2(unix.AT_FDCWD, s.path(), unix.AT_FDCWD, base+"/"+id, unix.RENAME_NOREPLACE); e != nil {
+		target := s.Source
+		if target == "" {
+			target = base + "/" + id
+		}
+		if e = unix.Renameat2(unix.AT_FDCWD, s.path(), unix.AT_FDCWD, target, unix.RENAME_NOREPLACE); e != nil {
 			return e
 		}
 		s.Trashed = time.Time{}
