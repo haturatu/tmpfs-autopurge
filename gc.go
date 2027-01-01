@@ -24,6 +24,9 @@ type Config struct {
 	// Stale lists top-level /tmp names collected once idle for StaleGrace.
 	Stale      []string `toml:"stale"`
 	StaleGrace string   `toml:"stale_grace"`
+	// Idle collects any other top-level /tmp entry unused this long. Empty
+	// disables it.
+	Idle string `toml:"idle"`
 }
 
 var cfg = Config{
@@ -33,8 +36,9 @@ var cfg = Config{
 	Quarantine: "15m",
 	High:       70,
 	Target:     55,
-	Stale:      []string{".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache"},
+	Stale:      []string{".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache", "uv-*.lock", "org.chromium.Chromium.chromium_chrome_url_fetcher_.*"},
 	StaleGrace: "24h",
+	Idle:       "240h",
 }
 
 type Candidate struct {
@@ -172,6 +176,14 @@ func inspect(parent int, s Session, p snapshot) Candidate {
 	grace, _ := time.ParseDuration(cfg.Grace)
 	if s.Source != "" && s.Owner == "" {
 		grace, _ = time.ParseDuration(cfg.StaleGrace)
+		if s.Provider == "idle" {
+			d, e := time.ParseDuration(cfg.Idle)
+			if e != nil {
+				c.Decision = "UNKNOWN" // Disabled after this entry was recorded.
+				return c
+			}
+			grace = d
+		}
 	}
 	retention, _ := time.ParseDuration(cfg.Quarantine)
 	switch {

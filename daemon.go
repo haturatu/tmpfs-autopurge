@@ -48,7 +48,11 @@ func initPaths() error {
 	if e = toml.NewDecoder(bytes.NewReader(b)).DisallowUnknownFields().Decode(&cfg); e != nil {
 		return e
 	}
-	for _, v := range []string{cfg.Grace, cfg.Quarantine, cfg.StaleGrace} {
+	durations := []string{cfg.Grace, cfg.Quarantine, cfg.StaleGrace}
+	if cfg.Idle != "" {
+		durations = append(durations, cfg.Idle)
+	}
+	for _, v := range durations {
 		if d, e := time.ParseDuration(v); e != nil || d < time.Minute {
 			return errors.New("durations must be at least 1m")
 		}

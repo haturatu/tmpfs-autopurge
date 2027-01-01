@@ -232,9 +232,13 @@ func discover(snap func() snapshot) []Session {
 		sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%d", path, st.Dev, st.Ino))
 		s.ID = hex.EncodeToString(sum[:16])
 		if owner == "" {
-			// Nothing marks the end of a stale entry; only idle time counts.
-			s.Ended = s.Ended.AddDate(-1, 0, 0)
-			if inspect(-1, s, snap()).Decision != "QUARANTINE" {
+			// Nothing marks the end of these entries; only idle time counts.
+			s.Ended = s.Ended.AddDate(-100, 0, 0)
+			c := inspect(-1, s, snap())
+			// An empty entry frees nothing and may be a running
+			// application's private directory.
+			empty := c.Files == 1 && (st.Mode&unix.S_IFMT == unix.S_IFDIR || st.Size == 0)
+			if c.Decision != "QUARANTINE" || provider == "idle" && empty {
 				return
 			}
 		}
@@ -245,6 +249,22 @@ func discover(snap func() snapshot) []Session {
 		for _, path := range paths {
 			if path != claudeTmp() && path != base {
 				add(path, "stale", "")
+			}
+		}
+	}
+	if cfg.Idle != "" {
+		listed := map[string]bool{}
+		for _, s := range out {
+			listed[s.Source] = true
+		}
+		// Glob "*" matches dot files too. Those and names ending in the UID
+		// belong to long-running services such as X, Wine or agent daemons.
+		service := fmt.Sprintf("-%d", os.Getuid())
+		paths, _ := filepath.Glob(filepath.Join(tmpRoot, "*"))
+		for _, path := range paths {
+			name := filepath.Base(path)
+			if !listed[path] && path != base && name[0] != '.' && !strings.HasSuffix(name, service) {
+				add(path, "idle", "")
 			}
 		}
 	}
