@@ -138,6 +138,7 @@ func TestAdoptGuards(t *testing.T) {
 func TestStale(t *testing.T) {
 	isolate(t)
 	cfg.Stale = []string{"old-*"}
+	cfg.Idle = ""
 	must(t, os.WriteFile(tmpRoot+"/old-file", []byte("x"), 0644))
 	must(t, os.WriteFile(tmpRoot+"/other", []byte("x"), 0644))
 	later(23)

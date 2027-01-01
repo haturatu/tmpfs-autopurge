@@ -63,7 +63,7 @@ tmpfs-autopurge run -- opencode
 
 ### 放置された項目
 
-上記以外でも、自分が所有する `/tmp` 直下の項目は `idle` の間に変更も利用もなければ回収します。既定は 10 日（`240h`）です。短くするとエージェントやスクリプトが残したファイルを早く回収でき、`idle = ""` で無効になります。`noatime` でマウントされた `/tmp` では、読み取りだけの利用は記録されません。
+上記以外でも、自分が所有する `/tmp` 直下の項目は `idle` の間に変更も利用もなければ回収します。既定は 24 時間です。Blender の自動保存など、アプリケーションの復旧用ファイルも対象になります。残したい場合は別の場所に移すか、`idle` を長くしてください。`idle = ""` で無効になります。`noatime` でマウントされた `/tmp` では、読み取りだけの利用は記録されません。
 
 名前が `.` で始まる項目、`-<UID>` で終わる項目、空の項目は、常駐プロセスが使っている可能性があるため対象外です。
 
@@ -209,7 +209,7 @@ high = 70
 target = 55
 stale = [".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache", "uv-*.lock", "org.chromium.Chromium.chromium_chrome_url_fetcher_.*"]
 stale_grace = "24h"
-idle = "240h"
+idle = "24h"
 ```
 
 1. `tmpfs-autopurge scan` で対象を確認します。

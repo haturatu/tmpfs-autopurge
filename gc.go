@@ -38,7 +38,7 @@ var cfg = Config{
 	Target:     55,
 	Stale:      []string{".bun-*.so", ".bun-*.node", "codex-clipboard-*.png", "node-compile-cache", "uv-*.lock", "org.chromium.Chromium.chromium_chrome_url_fetcher_.*"},
 	StaleGrace: "24h",
-	Idle:       "240h",
+	Idle:       "24h",
 }
 
 type Candidate struct {
