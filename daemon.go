@@ -48,13 +48,22 @@ func initPaths() error {
 	if e = toml.NewDecoder(bytes.NewReader(b)).DisallowUnknownFields().Decode(&cfg); e != nil {
 		return e
 	}
-	for _, v := range []string{cfg.Grace, cfg.Quarantine} {
+	durations := []string{cfg.Grace, cfg.Quarantine, cfg.StaleGrace}
+	if cfg.Idle != "" {
+		durations = append(durations, cfg.Idle)
+	}
+	for _, v := range durations {
 		if d, e := time.ParseDuration(v); e != nil || d < time.Minute {
 			return errors.New("durations must be at least 1m")
 		}
 	}
 	if cfg.Target < 1 || cfg.High > 100 || cfg.Target >= cfg.High {
 		return errors.New("expected 0 < target < high <= 100")
+	}
+	for _, v := range cfg.Stale {
+		if _, e := filepath.Match(v, ""); e != nil || v == "" || strings.Contains(v, "/") || strings.ContainsAny(v[:1], "*?[\\") {
+			return fmt.Errorf("stale pattern %q must be a /tmp entry name with a literal prefix", v)
+		}
 	}
 	return nil
 }
@@ -67,6 +76,7 @@ func daemon(ctx context.Context) error {
 	fmt.Printf("INFO daemon started apply=%t\n", cfg.Apply)
 	var high bool
 	var next time.Time
+	logged := map[string]string{}
 	for {
 		used, e := usage()
 		if e != nil {
@@ -81,11 +91,16 @@ func daemon(ctx context.Context) error {
 			rows, e := collect(cfg.Apply, "")
 			if e != nil {
 				fmt.Fprintln(os.Stderr, "WARN", e)
-			} else {
-				for _, c := range rows {
-					fmt.Printf("INFO %s %s %d\n", c.ID, c.Decision, c.Bytes)
+			}
+			// High usage repeats the pass every few seconds; log only changes.
+			seen := map[string]string{}
+			for _, c := range rows {
+				seen[c.ID] = c.Decision
+				if logged[c.ID] != c.Decision {
+					fmt.Printf("INFO %s %s %d %q\n", c.ID, c.Decision, c.Bytes, c.Path)
 				}
 			}
+			logged = seen
 			next = now().Add(5 * time.Minute)
 		}
 		select {
@@ -140,8 +155,8 @@ func inventory() ([]Candidate, error) {
 	return rows, nil
 }
 
-// These unmanaged scratchpads are visible only to scan --all. They never
-// enter the persisted session registry used by collect.
+// scratchpads reports Claude scratchpads for scan --all. Those of closed
+// sessions are adopted by collect and replaced by its decision.
 func scratchpads(root int, name string) []Candidate {
 	dir := name + "/s"
 	fd, e := openDir(root, dir)
@@ -154,6 +169,11 @@ func scratchpads(root int, name string) []Candidate {
 	if e != nil {
 		return nil
 	}
+	p := processes()
+	live := map[string]bool{}
+	for id := range p.live {
+		live[scratchID(id)] = true
+	}
 	var rows []Candidate
 	for _, id := range ids {
 		rel := id + "/scratchpad"
@@ -162,6 +182,9 @@ func scratchpads(root int, name string) []Candidate {
 			continue
 		}
 		c := Candidate{Path: "/tmp/" + dir + "/" + rel, Provider: "claude", Decision: "UNKNOWN"}
+		if live[id] {
+			c.Decision = "IN_USE"
+		}
 		if walk(child, &c, false, 0) != nil {
 			c.Decision = "UNMANAGED_PARTIAL"
 		}

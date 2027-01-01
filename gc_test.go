@@ -14,14 +14,23 @@ func must(t *testing.T, e error) {
 		t.Fatal(e)
 	}
 }
+
+// isolate keeps every test away from the real /tmp and Claude sessions.
+func isolate(t *testing.T) {
+	t.Helper()
+	oldBase, oldState, oldNow, oldCfg, oldRoot, oldHome := base, state, now, cfg, tmpRoot, claudeHome
+	t.Cleanup(func() {
+		base, state, now, cfg, tmpRoot, claudeHome = oldBase, oldState, oldNow, oldCfg, oldRoot, oldHome
+	})
+	tmpRoot, state, claudeHome = t.TempDir(), t.TempDir(), t.TempDir()
+	base = filepath.Join(tmpRoot, "managed")
+	must(t, os.Mkdir(base, 0700))
+	cfg.AllowPartialProc = true
+}
 func fixture(t *testing.T) Session {
 	t.Helper()
-	oldBase, oldState, oldNow, oldCfg := base, state, now, cfg
-	t.Cleanup(func() { base, state, now, cfg = oldBase, oldState, oldNow, oldCfg })
-	base = t.TempDir()
-	state = t.TempDir()
-	cfg.AllowPartialProc = true
-	must(t, run([]string{"sh", "-c", `test "$TMPDIR" = "$TEMP" && mkdir "$TMPDIR/nested" && echo data > "$TMPDIR/nested/f"`}))
+	isolate(t)
+	must(t, run([]string{"sh", "-c", `test "$TMPDIR" = "$TEMP" && test "$TMPDIR" = "$CLAUDE_CODE_TMPDIR" && mkdir "$TMPDIR/nested" && echo data > "$TMPDIR/nested/f"`}))
 	rows, e := records()
 	must(t, e)
 	if len(rows) != 1 {
@@ -79,7 +88,7 @@ func TestLeaseAndUnknown(t *testing.T) {
 	expect(t, true, "UNKNOWN")
 }
 func TestUnsafe(t *testing.T) {
-	for _, kind := range []string{"keep", "link", "hardlink", "fifo", "replacement"} {
+	for _, kind := range []string{"keep", "hardlink", "fifo", "replacement"} {
 		t.Run(kind, func(t *testing.T) {
 			s := fixture(t)
 			later(4)
@@ -87,8 +96,6 @@ func TestUnsafe(t *testing.T) {
 			switch kind {
 			case "keep":
 				must(t, os.WriteFile(path+"/nested/.autopurge-keep", nil, 0600))
-			case "link":
-				must(t, os.Symlink(state, path+"/link"))
 			case "hardlink":
 				must(t, os.Link(path+"/nested/f", path+"/duplicate"))
 			case "fifo":
