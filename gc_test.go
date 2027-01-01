@@ -79,7 +79,7 @@ func TestLeaseAndUnknown(t *testing.T) {
 	expect(t, true, "UNKNOWN")
 }
 func TestUnsafe(t *testing.T) {
-	for _, kind := range []string{"keep", "link", "hardlink", "fifo", "replacement"} {
+	for _, kind := range []string{"keep", "hardlink", "fifo", "replacement"} {
 		t.Run(kind, func(t *testing.T) {
 			s := fixture(t)
 			later(4)
@@ -87,8 +87,6 @@ func TestUnsafe(t *testing.T) {
 			switch kind {
 			case "keep":
 				must(t, os.WriteFile(path+"/nested/.autopurge-keep", nil, 0600))
-			case "link":
-				must(t, os.Symlink(state, path+"/link"))
 			case "hardlink":
 				must(t, os.Link(path+"/nested/f", path+"/duplicate"))
 			case "fifo":

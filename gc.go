@@ -51,6 +51,11 @@ func openDir(fd int, name string) (int, error) {
 func safe(st unix.Stat_t) bool {
 	return st.Uid == uint32(os.Getuid()) && (st.Mode&unix.S_IFMT == unix.S_IFDIR || st.Mode&unix.S_IFMT == unix.S_IFREG && st.Nlink == 1)
 }
+
+// removable also admits symlinks: they are unlinked, never followed.
+func removable(st unix.Stat_t) bool {
+	return safe(st) || st.Uid == uint32(os.Getuid()) && st.Mode&unix.S_IFMT == unix.S_IFLNK
+}
 func (c *Candidate) account(st unix.Stat_t) {
 	c.Bytes += st.Blocks * 512
 	c.Files++
@@ -81,7 +86,7 @@ func walk(fd int, c *Candidate, remove bool, depth int) error {
 		if e = unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW); e != nil {
 			return e
 		}
-		if !safe(st) {
+		if !removable(st) {
 			return errors.New("unsafe entry")
 		}
 		c.account(st)
@@ -103,7 +108,7 @@ func walk(fd int, c *Candidate, remove bool, depth int) error {
 		}
 		if remove {
 			var current unix.Stat_t
-			if unix.Fstatat(fd, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || current.Ino != st.Ino || current.Dev != st.Dev || !safe(current) || flags == 0 && current.Ctim != st.Ctim {
+			if unix.Fstatat(fd, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || current.Ino != st.Ino || current.Dev != st.Dev || !removable(current) || flags == 0 && current.Ctim != st.Ctim {
 				return errors.New("entry changed")
 			}
 			if e = unix.Unlinkat(fd, name, flags); e != nil {
